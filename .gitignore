@@ -1,0 +1,17 @@
+.tools/
+**/bin/
+**/obj/
+artifacts/
+Tools/*.exe
+Tools/*.dll
+Settings/
+Logs/
+*.user
+*.partial.*
+/Reference/
+/tasks/
+/Elo_Upscaler_Codex_Prompt.txt
+/docs/diagnostics-example.txt
+.env
+.env.*
+*.pem

@@ -1,0 +1,30 @@
+FFmpeg / FFprobe
+Copyright (c) FFmpeg developers and their dependency authors.
+Gyan 8.1.1 full build, configured --enable-gpl --enable-version3 --enable-static.
+The build README and GPL license are included. LGPL-only assumptions do not apply
+to this GPL-enabled build. Binary/archive hashes are in dependencies.lock.json.
+Origin: https://github.com/GyanD/codexffmpeg/releases/tag/8.1.1
+Upstream source: https://ffmpeg.org/releases/ffmpeg-8.1.1.tar.xz
+Build/dependency information: https://www.gyan.dev/ffmpeg/builds/
+The public GUpscaler installer does not contain FFmpeg/FFprobe binaries. Users
+may download the original pinned archive directly from the above official
+release using the app's verified dependency installer. Local developer Tools/
+copies are not included. If distributing those binaries separately, fulfill
+the corresponding-source requirements for that exact build and its libraries.
+
+FSRCNNX shader
+Copyright (C) 2017-2021 igv. FSRCNNX_x2_16-0-4-1.glsl, release 1.1.
+The complete editable shader source is included under Shaders/FSRCNNX.glsl.
+It is unmodified and declares GNU LGPL version 3 or later in its header.
+LGPL-3.0.txt and the repository's GPL and MIT texts are included; the MIT text
+belongs to other repository code and does not replace the shader's LGPL header.
+Source: https://github.com/igv/FSRCNN-TensorFlow/releases/tag/1.1
+
+.NET 10 / WPF
+Copyright (c) .NET Foundation and Contributors. MIT licensed, with additional
+third-party notices. Self-contained runtime files retain their supplied notices.
+Sources: https://github.com/dotnet/runtime and https://github.com/dotnet/wpf
+
+GUpscaler is an independent C# implementation. Reference CTT scripts are not
+bundled with the published application. No drivers are included or modified.
+

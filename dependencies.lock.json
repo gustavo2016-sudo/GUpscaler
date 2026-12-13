@@ -1,0 +1,28 @@
+{
+  "sdk": {
+    "version": "10.0.405",
+    "sha512": "0f6f74b00a3a610520f722ae54ef00fdd5039df797eae23f42ed705a0d7d156759ca4aedbf888f5039d60d75e9a547e330e03e3f73a567a06c519fb09237c282",
+    "url": "https://builds.dotnet.microsoft.com/dotnet/Sdk/10.0.405/dotnet-sdk-10.0.405-win-x64.zip"
+  },
+  "ffmpeg": {
+    "version": "8.1.1",
+    "archiveSize": 162766175,
+    "archive": "https://github.com/GyanD/codexffmpeg/releases/download/8.1.1/ffmpeg-8.1.1-full_build.7z",
+    "archiveSha256": "5df9759304b5714cc99ff46af8a73d83217a51726524516ffb25501e754a5873",
+    "ffmpegSha256": "09948D4CDD0650DA6FF5A87577469F2A218DC2615AE379F8F734D24C49DE0F73",
+    "ffprobeSha256": "A6618E99BB58869DED3C6F37B53AA1A8D701C3591DBB7B5B317D47369C112BE2"
+  },
+  "shader": {
+    "version": "1.1",
+    "url": "https://github.com/igv/FSRCNN-TensorFlow/releases/download/1.1/FSRCNNX_x2_16-0-4-1.glsl",
+    "sha256": "D5A24A271E5D9A3F7F7A053B150C460A44C25B3CF7F770857D57CC3A2E1C9965",
+    "license": "LGPL-3.0-or-later (shader header)"
+  },
+  "innoSetup": {
+    "version": "7.1.1",
+    "url": "https://github.com/jrsoftware/issrc/releases/download/is-7_1_1/innosetup-7.1.1-x64.exe",
+    "sha256": "8a5a6711c3766a6e5fb74f280ba0e3551e719ce94538d901fdbd1f8f9920b3f0"
+  },
+  "runtimeVersion": "10.0.16",
+  "nugetSource": "https://pkgs.dev.azure.com/dnceng/public/_packaging/dotnet-public/nuget/v3/index.json"
+}

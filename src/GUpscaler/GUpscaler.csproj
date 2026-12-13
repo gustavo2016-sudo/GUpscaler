@@ -1,0 +1,17 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <AssemblyName>$(Product)</AssemblyName>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets/GUpscaler.ico</ApplicationIcon>
+  </PropertyGroup>
+  <ItemGroup>
+    <Resource Include="Assets/GUpscaler.ico" />
+    <AssemblyMetadata Include="GitHubRepository" Value="$(GitHubRepository)" />
+    <EmbeddedResource Include="../../dependencies.lock.json" LogicalName="GUpscaler.Dependencies.json" />
+    <Content Include="../../Shaders/*" Link="Shaders/%(Filename)%(Extension)" CopyToOutputDirectory="Always" />
+    <Content Include="../../LICENSES/*" Link="LICENSES/%(Filename)%(Extension)" CopyToOutputDirectory="Always" />
+  </ItemGroup>
+</Project>

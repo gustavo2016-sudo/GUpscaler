@@ -1,0 +1,10 @@
+<Project>
+  <PropertyGroup>
+    <Product>GUpscaler</Product>
+    <Version>0.2.0</Version>
+    <GitHubRepository>gustavo2016-sudo/GUpscaler</GitHubRepository>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+  </PropertyGroup>
+</Project>
