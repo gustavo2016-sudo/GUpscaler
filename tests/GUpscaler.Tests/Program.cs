@@ -19,6 +19,7 @@ if (args is ["--export-presets", var exportFolder])
 
 try
 {
+    if (args is ["--verify-published-update"]) { await ReleaseChecks.Run(); return; }
     await UpdateChecks.Run();
     if (args is ["--updates-only"]) return;
     Check(Math.Abs(FrameRate.Parse("60000/1001") - 59.94005994) < .000001, "rational FPS");
@@ -112,13 +113,13 @@ try
             Codec = codec,
             Height = 180,
             Fps = "60",
-            Filter = "FSRCNNX"
+            Filter = caps.ShaderError is null ? "FSRCNNX" : "Lanczos"
         };
         if (caps.Usable(hardwareOptions.Encoder))
         {
             var hardwareOutput = Path.Combine(directory, codec + "-nvenc.mp4");
             await engine.Encode(source, hardwareOptions, hardwareOutput, false, caps, null, null, CancellationToken.None);
-            Check((await engine.Probe(hardwareOutput, CancellationToken.None)).Video.Codec == codec, "GTX NVENC " + codec + " + FSRCNNX/P7/VBR250M/CQ18");
+            Check((await engine.Probe(hardwareOutput, CancellationToken.None)).Video.Codec == codec, "NVENC " + codec + " + " + hardwareOptions.Filter + "/P7/VBR250M/CQ18");
         }
     }
     if (caps.Usable("h264_nvenc") && caps.ShaderError is null)
@@ -161,16 +162,22 @@ try
     Check(sourceHash.SequenceEqual(finalSourceHash), "source file remains unchanged");
     foreach (var filter in new[] { "Point", "HQX", "FSRCNNX" })
     {
-        if (filter == "FSRCNNX" && caps.ShaderError is not null)
-            throw new Exception("FSRCNNX smoke test requires the capability that passed earlier.");
         var target = Path.Combine(directory, filter + ".mkv");
-        await engine.Encode(source, JobOptions.For(Backend.Cpu) with
+        var filterOptions = JobOptions.For(Backend.Cpu) with
         {
             Height = 180,
             Filter = filter,
             Container = "mkv",
             Preset = "ultrafast"
-        }, target, false, caps, null, null, CancellationToken.None);
+        };
+        if (filter == "FSRCNNX" && caps.ShaderError is not null)
+        {
+            try { await engine.Encode(source, filterOptions, target, false, caps, null, null, CancellationToken.None); throw new Exception("Unavailable FSRCNNX accepted"); }
+            catch (InvalidOperationException error) when (error.Message.StartsWith("FSRCNNX unavailable:")) { }
+            Check(!File.Exists(target), "FSRCNNX safely refused without Vulkan; no silent filter substitution");
+            continue;
+        }
+        await engine.Encode(source, filterOptions, target, false, caps, null, null, CancellationToken.None);
         Check((await engine.Probe(target, CancellationToken.None)).Video.Width == 320, filter + " real filter chain");
     }
     var subtitle = Path.Combine(directory, "captions.srt");

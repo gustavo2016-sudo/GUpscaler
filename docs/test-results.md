@@ -14,6 +14,7 @@ Status: an installable, self-contained WPF Windows app is available. This is not
 - The pinned official FFmpeg archive was extracted with Windows tar in a temporary folder; archive and both executable hashes passed. Public installers exclude FFmpeg binaries; the app offers a direct verified download to C:\ffmpeg\bin when needed.
 - Installer QA output is in artifacts/installer-test.log; the installed native screenshot is artifacts/installed-ui.png. These are local QA artifacts, not distributed videos or private logs.
 - A live upgrade from a previously published release requires a second version; initial publication alone does not prove that full remote upgrade path.
+- Dependency files with pinned hashes are checked out without Git line-ending conversion. Without a Vulkan adapter, the filter test verifies that FSRCNNX is refused without creating an output or silently substituting a different filter; on the local GTX machine the real shader path was also exercised. NVENC can independently be tested with explicitly selected Lanczos when Vulkan is absent.
 
 ## Environment and dependency decision
 
