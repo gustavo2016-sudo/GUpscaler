@@ -1,6 +1,13 @@
-# GUpscaler 0.2.1 — validation on 2026-12-14
+# GUpscaler 0.3.0 — validation on 2026-12-14
 
 Status: an installable, self-contained WPF Windows app is available. This is not a claim of complete release qualification.
+
+## 0.3.0 Guided checks
+
+- The approved Guided layout is applied to the native WPF app: Videos → Settings → Output. Encoding/audio controls are expandable; progress and workflow actions remain outside the scrolling page.
+- The native regression checks step visibility, an Output review matching Custom FPS, preserved settings after visiting Misc, stable preset selection, invalid FPS blocking advancement and disabled navigation while busy.
+- The existing real queue regression still passes: two jobs, a repeated input with a unique output, then a new video without restarting.
+- Offscreen native captures cover all three pages at 1000×900, expanded settings and Output at 760×650. Assertions check that navigation, progress and the primary action fit the viewport. Captures are in `artifacts/guided*.png`; no app window was shown.
 
 ## 0.2.1 regression checks
 
@@ -8,11 +15,11 @@ Status: an installable, self-contained WPF Windows app is available. This is not
 - Every encoder preset/rate-control pair and scaling filter now has a functional probe. The selectors use these results. An actual one-frame preflight reads each queued source and checks the selected settings without publishing an output file.
 - Native WPF regression: process a two-video queue, re-add a completed input, process it again with a unique output, then add and process another video without closing the app. All completed outputs were preserved; the app returned to idle.
 - The user's RX 9070 XT and NVIDIA tests are useful field reports. The RX diagnostic text was not provided, so the particular FSRCNNX failure has not been reproduced locally. Retest 0.2.1 on that PC before claiming the driver-specific failure is resolved.
-- UI redesigns are separate interactive proposals; none was applied to the native layout before user approval.
+- The native UI redesign was deferred until the user approved Guided for 0.3.0.
 
 ## Installer and updates
 
-- The assertion suite passed 48 checks with zero build warnings/errors, including actual CPU/NVENC conversions.
+- The 0.3.0 assertion suite passed 59 checks with zero build warnings/errors, including actual CPU/NVENC conversions.
 - The multi-resolution ICO contains 16, 20, 24, 32, 40, 48, 64, 128 and 256 px frames. It is embedded in the app, WPF window and installer.
 - Inno Setup 7.1.1 was downloaded from the official release; its SHA-256 and valid Pyrsys B.V. Authenticode signature were verified before use.
 - The real installer was run in a workspace folder with spaces, Unicode and parentheses. Windows Apps & Features registration, the native WPF UI, installation over an existing copy and uninstallation all passed.

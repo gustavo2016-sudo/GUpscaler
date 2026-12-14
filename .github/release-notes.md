@@ -1,8 +1,16 @@
 Windows x64 installer. Download **GUpscaler-Setup.exe** and run it.
 
-### Fixes in 0.2.1
+### Guided interface in 0.3.0
 
-- Add another video or process the same input again after finishing, without restarting the app. Completed output files are retained.
+- Three steps: **Videos → Settings → Output**, with animated transitions.
+- Resolution, output FPS, scaling and codec stay visible in Settings. Expand **Encoding & audio** for the other controls.
+- Review the queued video count and output settings before starting.
+- Progress, cancellation and navigation stay visible while the page content scrolls.
+- NVIDIA/AMD/CPU/Misc tabs, saved presets, Custom FPS and runtime compatibility checks are preserved.
+- Process another queue or re-add completed inputs without restarting. Completed files are retained.
+
+### Compatibility and installation
+
 - Hide codecs, filters, presets and rate-control combinations that did not pass functional diagnostics on the current PC.
 - Test available Vulkan adapters for FSRCNNX instead of assuming device 0 works. The successful device is also used when encoding.
 - Remove unsupported B-frame QP from AMD HEVC encoding.

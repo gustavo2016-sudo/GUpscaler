@@ -1,4 +1,4 @@
-GUpscaler 0.2.1 — Windows x64 installer
+GUpscaler 0.3.0 — Windows x64 installer
 
 INSTALL / RUN
 Download GUpscaler-Setup.exe from:
@@ -31,16 +31,19 @@ across restarts. Release authenticity relies on the publisher's GitHub account;
 the installer is not Authenticode-signed yet.
 
 WORKFLOW
-1. Add Video, Add Folder, or drop files on the window. Select a row to inspect
+1. Videos: Add Video, Add Folder, or drop files on the window. Select a row to inspect
    FFprobe metadata in Details / log. Corrupt inputs are marked Failed.
 2. Choose NVIDIA, AMD or CPU. Each tab retains its profile and preset selection.
    An Intel tab appears when a functional QSV encoder is detected. Unsupported
    hardware encoders show their diagnostic reason; no backend changes silently.
-3. Choose scaling, resolution, source/custom FPS, codec and encoder-specific
-   quality settings. Choose a destination. Original resolution skips scaling.
-4. Start Queue shows the exact resolution/FPS and stream warnings for each job.
+3. Settings: choose resolution, source/custom FPS, scaling and codec. Expand
+   Encoding & audio for encoder quality, audio and stream options. Original
+   resolution skips scaling. Save presets here; each backend keeps its selection.
+4. Output: choose a destination and review the settings. Back and Next preserve
+   your choices. Start Queue shows exact resolution/FPS and stream warnings for each job.
    Confirm to process sequentially. Cancel Current proceeds to the next job;
    Cancel Queue prevents new jobs. Closing asks to cancel the active operation.
+   Progress and cancellation remain visible while the page scrolls.
 5. A completed output is first written to a unique temporary file, probed and
    validated, then promoted to the final name. Inputs are never overwritten.
    Use unique names is enabled by default. Disabling it asks before replacement.

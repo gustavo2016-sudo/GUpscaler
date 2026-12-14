@@ -10,6 +10,7 @@ Minimal Windows video upscaler with a black terminal-style WPF interface.
 - FSRCNNX, Lanczos, Point and HQX scaling.
 - Source, fixed and custom decimal/rational output FPS.
 - Backend-specific presets, sequential queue and validated output files.
+- Guided workflow: Videos → Settings → Output, with encoding/audio options in an expandable section.
 - GitHub update notification and verified installer download.
 
 Run `GUpscaler-Setup.exe`. The installer creates a Start menu shortcut and an

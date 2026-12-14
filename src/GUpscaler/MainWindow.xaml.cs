@@ -18,6 +18,9 @@ public partial class MainWindow : Window
     private AppSettings settings;
     private readonly ObservableCollection<QueueJob> jobs = [];
     private readonly Dictionary<string, Control> fields = [];
+    private readonly List<Grid> fieldGroups = [];
+    private int workflowStep;
+    private bool updatingWorkflow;
     private Backend backend;
     private bool ready, loading, busy, closeRequested;
     private CancellationTokenSource? queueCancellation, currentCancellation;
@@ -84,6 +87,7 @@ public partial class MainWindow : Window
         ReloadPresets();
         ToolsChanged(this, new RoutedEventArgs());
         ready = true;
+        UpdateWorkflow();
         Notice.Text = storage.Notice ?? "";
         Loaded += async (_, _) => { await Guard(InitializeTools); if (!renderOnly && settings.CheckUpdatesOnStartup) await CheckUpdates(true); };
         PreviewKeyDown += async (_, e) => { if (e.Key == Key.O && Keyboard.Modifiers == ModifierKeys.Control) { e.Handled = true; await Guard(PickVideos); } else if (e.Key == Key.Enter && Keyboard.Modifiers == ModifierKeys.Control) { e.Handled = true; await Guard(Start); } else if (e.Key == Key.Escape && busy) currentCancellation?.Cancel(); };
@@ -117,10 +121,13 @@ public partial class MainWindow : Window
         try
         {
             fields.Clear();
-            Form.Children.Clear();
-            Form.ColumnDefinitions.Clear();
-            Form.ColumnDefinitions.Add(new());
-            Form.ColumnDefinitions.Add(new());
+            fieldGroups.Clear();
+            foreach (var grid in new[] { Form, AdvancedForm, OutputOptions })
+            {
+                grid.Children.Clear();
+                grid.RowDefinitions.Clear();
+            }
+            fieldGroups.AddRange([Form, OutputOptions]);
             var previous = settings.Profiles[backend];
             var o = SupportedOptions(previous);
             settings.Profiles[backend] = o;
@@ -135,17 +142,19 @@ public partial class MainWindow : Window
                 grid.ColumnDefinitions.Add(new());
                 stack.Children.Add(grid);
                 Grid.SetColumn(stack, column);
-                Form.Children.Add(stack);
+                AdvancedForm.Children.Add(stack);
+                fieldGroups.Add(grid);
                 return grid;
             }
             var video = Group("VIDEO", 0);
             var encoding = Group("ENCODING / " + o.Encoder, 1);
             void Field(Grid grid, string key, string label, Control control)
             {
-                int count = grid.Children.Count, row = count / 2, column = count % 2;
+                int columns = grid.ColumnDefinitions.Count;
+                int count = grid.Children.Count, row = count / columns, column = count % columns;
                 if (column == 0)
                     grid.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                var stack = new StackPanel { Margin = new Thickness(0, 0, column == 0 ? 12 : 0, 10) };
+                var stack = new StackPanel { Margin = new Thickness(0, 0, column < grid.ColumnDefinitions.Count - 1 ? 12 : 0, 10) };
                 stack.Children.Add(new Label { Content = label, Target = control });
                 stack.Children.Add(control);
                 Grid.SetRow(stack, row);
@@ -178,19 +187,19 @@ public partial class MainWindow : Window
             {
                 Text = value
             };
-            Field(video, "Filter", "Scaling", Combo(ValidFilters(o).DefaultIfEmpty("Lanczos"), o.Filter));
-            Field(video, "Height", "Resolution", Combo(["Original", "720", "1080", "1440", "2160", "Custom"], o.Height == 0 ? "Original" : new[] { 720, 1080, 1440, 2160 }.Contains(o.Height) ? o.Height.ToString() : "Custom"));
-            Field(video, "CustomHeight", "Custom height", Text(o.Height == 0 ? "1080" : o.Height.ToString()));
-            Field(video, "Fps", "Output FPS", Combo(["Source", "30", "48", "50", "60", "Custom"], new[] { "Source", "30", "48", "50", "60" }.Contains(o.Fps) ? o.Fps : "Custom"));
-            Field(video, "CustomFps", "Custom FPS", Text(o.Fps == "Source" ? "59.94" : o.Fps));
+            Field(Form, "Height", "Resolution", Combo(["Original", "720", "1080", "1440", "2160", "Custom"], o.Height == 0 ? "Original" : new[] { 720, 1080, 1440, 2160 }.Contains(o.Height) ? o.Height.ToString() : "Custom"));
+            Field(Form, "Fps", "Output FPS", Combo(["Source", "30", "48", "50", "60", "Custom"], new[] { "Source", "30", "48", "50", "60" }.Contains(o.Fps) ? o.Fps : "Custom"));
+            Field(Form, "Filter", "Scaling", Combo(ValidFilters(o).DefaultIfEmpty("Lanczos"), o.Filter));
+            Field(Form, "Codec", "Codec", Combo(capabilities?.Codecs(backend) ?? ["h264", "hevc"], o.Codec));
+            Field(Form, "CustomHeight", "Custom height", Text(o.Height == 0 ? "1080" : o.Height.ToString()));
+            Field(Form, "CustomFps", "Custom FPS", Text(o.Fps == "Source" ? "59.94" : o.Fps));
             Field(video, "Audio", "Audio", Combo(["Copy", "AAC"], o.CopyAudio ? "Copy" : "AAC"));
             Field(video, "AudioBitrate", "Audio kbps", Text(o.AudioBitrate.ToString()));
             Field(video, "SampleRate", "Sample rate", Combo(["22050", "24000", "32000", "44100", "48000", "96000"], o.AudioSampleRate.ToString()));
             Field(video, "Container", "Container", Combo(["mp4", "mkv", "mov"], o.Container));
             Field(video, "Streams", "Incompatible streams", Combo(["Preserve", "Convert", "Omit"], o.StreamPolicy));
-            Field(video, "Metadata", "Metadata / chapters", new CheckBox { Content = "Preserve", IsChecked = o.PreserveMetadata });
-            Field(video, "Folders", "Folder structure", new CheckBox { Content = "Preserve", IsChecked = o.PreserveFolders });
-            Field(encoding, "Codec", "Codec", Combo(capabilities?.Codecs(backend) ?? ["h264", "hevc"], o.Codec));
+            Field(OutputOptions, "Metadata", "Metadata / chapters", new CheckBox { Content = "Preserve", IsChecked = o.PreserveMetadata });
+            Field(OutputOptions, "Folders", "Folder structure", new CheckBox { Content = "Preserve", IsChecked = o.PreserveFolders });
             Field(encoding, "Preset", "Encoder preset", Combo(capabilities?.Presets(o) ?? JobPlanner.Presets(backend), o.Preset));
             Field(encoding, "Mode", "Rate control", Combo(capabilities?.Modes(o) ?? JobPlanner.Modes(backend), o.Mode));
             Field(encoding, "Bitrate", "Bitrate · Mbps", Text(o.Bitrate.ToString(CultureInfo.InvariantCulture)));
@@ -224,17 +233,18 @@ public partial class MainWindow : Window
         foreach (var key in new[] { "QpI", "QpP", "QpB" })
             Show(key, backend == Backend.Amd && mode == "cqp" && (key != "QpB" || V("Codec") == "h264"));
         Show("Filter", V("Height") != "Original");
-        foreach (var group in Form.Children.Cast<StackPanel>().Select(s => s.Children.OfType<Grid>().Single()))
+        foreach (var group in fieldGroups)
         {
             var visible = group.Children.Cast<FrameworkElement>().Where(c => c.Visibility == Visibility.Visible).ToArray();
             group.RowDefinitions.Clear();
+            int columns = group.ColumnDefinitions.Count;
             for (int i = 0; i < visible.Length; i++)
             {
-                if (i % 2 == 0)
+                if (i % columns == 0)
                     group.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
-                Grid.SetRow(visible[i], i / 2);
-                Grid.SetColumn(visible[i], i % 2);
-                visible[i].Margin = new Thickness(0, 0, i % 2 == 0 ? 12 : 0, 10);
+                Grid.SetRow(visible[i], i / columns);
+                Grid.SetColumn(visible[i], i % columns);
+                visible[i].Margin = new Thickness(0, 0, i % columns < columns - 1 ? 12 : 0, 10);
             }
         }
     }
@@ -300,8 +310,6 @@ public partial class MainWindow : Window
             settings.Profiles[backend] = ReadOptions();
             ReadMisc();
             var tag = ((TabItem)Tabs.SelectedItem).Tag?.ToString();
-            Editor.Visibility = tag == "Misc" ? Visibility.Collapsed : Visibility.Visible;
-            MiscPanel.Visibility = tag == "Misc" ? Visibility.Visible : Visibility.Collapsed;
             if (tag != "Misc" && Enum.TryParse<Backend>(tag, out var next))
             {
                 backend = next;
@@ -310,14 +318,65 @@ public partial class MainWindow : Window
                 ReloadPresets();
                 AvailabilityNotice();
             }
-            if (SystemParameters.ClientAreaAnimation)
-            {
-                AnimationHost.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(160)));
-                ((TranslateTransform)AnimationHost.RenderTransform).BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(6, 0, TimeSpan.FromMilliseconds(160)));
-            }
+            UpdateWorkflow();
+            AnimatePage();
         }
         catch (Exception error) { ShowError(error); loading = true; Tabs.SelectedItem = Tabs.Items.Cast<TabItem>().First(t => t.Tag?.ToString() == backend.ToString()); loading = false; }
     }
+    private void AnimatePage()
+    {
+        PageScroll.ScrollToTop();
+        if (!SystemParameters.ClientAreaAnimation) return;
+        AnimationHost.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(160)));
+        ((TranslateTransform)AnimationHost.RenderTransform).BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(6, 0, TimeSpan.FromMilliseconds(160)));
+    }
+    private void UpdateWorkflow()
+    {
+        var misc = (Tabs.SelectedItem as TabItem)?.Tag?.ToString() == "Misc";
+        VideosPage.Visibility = !misc && workflowStep == 0 ? Visibility.Visible : Visibility.Collapsed;
+        Editor.Visibility = !misc && workflowStep == 1 ? Visibility.Visible : Visibility.Collapsed;
+        OutputPage.Visibility = !misc && workflowStep == 2 ? Visibility.Visible : Visibility.Collapsed;
+        MiscPanel.Visibility = misc ? Visibility.Visible : Visibility.Collapsed;
+        StepNavigation.Visibility = WorkflowActions.Visibility = misc ? Visibility.Collapsed : Visibility.Visible;
+        StepNavigation.IsEnabled = WorkflowActions.IsEnabled = VideosPage.IsEnabled = OutputPage.IsEnabled = !busy;
+        BackButton.IsEnabled = workflowStep > 0 && !busy;
+        NextButton.Visibility = workflowStep < 2 ? Visibility.Visible : Visibility.Collapsed;
+        NextButton.Content = workflowStep == 0 ? "Settings →" : "Output →";
+        StartButton.Visibility = !misc && workflowStep == 2 ? Visibility.Visible : Visibility.Collapsed;
+        CancelCurrentButton.Visibility = CancelQueueButton.Visibility = busy ? Visibility.Visible : Visibility.Collapsed;
+        QueueCount.Text = jobs.Count + (jobs.Count == 1 ? " video" : " videos");
+        updatingWorkflow = true;
+        VideosStep.IsChecked = workflowStep == 0;
+        SettingsStep.IsChecked = workflowStep == 1;
+        OutputStep.IsChecked = workflowStep == 2;
+        updatingWorkflow = false;
+        if (!misc && workflowStep == 2 && fields.Count > 0)
+        {
+            var o = ReadOptions();
+            int pending = PendingMedia.Length;
+            OutputSummary.Text = pending + (pending == 1 ? " video ready" : " videos ready") + " → " + (o.Height == 0 ? "Original resolution" : o.Height + "p") + " · " + (o.Fps == "Source" ? "Source FPS" : o.Fps + " fps") + " · " + o.Codec.ToUpperInvariant() + "\n" + backend + (o.Height == 0 ? "" : " · " + o.Filter) + " · " + o.Container.ToUpperInvariant() + " · " + (o.CopyAudio ? "Copy audio" : "AAC " + o.AudioBitrate + " kbps");
+        }
+    }
+    private void SelectStep(int step)
+    {
+        if (busy) return;
+        if (step == 2) _ = ReadOptions();
+        workflowStep = Math.Clamp(step, 0, 2);
+        UpdateWorkflow();
+        AnimatePage();
+    }
+    private void StepChanged(object sender, RoutedEventArgs e)
+    {
+        if (!ready || updatingWorkflow) return;
+        try { SelectStep(int.Parse((string)((RadioButton)sender).Tag, CultureInfo.InvariantCulture)); }
+        catch (ArgumentException error) { ShowError(error); UpdateWorkflow(); }
+    }
+    private void NextStep(object sender, RoutedEventArgs e)
+    {
+        try { SelectStep(workflowStep + 1); }
+        catch (ArgumentException error) { ShowError(error); }
+    }
+    private void PreviousStep(object sender, RoutedEventArgs e) => SelectStep(workflowStep - 1);
     private void ReadMisc()
     {
         settings.BundledTools = BundledTools.IsChecked == true;
@@ -397,6 +456,10 @@ public partial class MainWindow : Window
             if (!valid)
                 throw new InvalidOperationException("UI verification: " + what);
         }
+        Check(FindName("VideosPage") is FrameworkElement && FindName("OutputPage") is FrameworkElement && FindName("StepNavigation") is FrameworkElement, "Guided workflow pages are missing");
+        Check(VideosPage.Visibility == Visibility.Visible && StartButton.Visibility == Visibility.Collapsed, "workflow does not start on Videos");
+        SelectStep(1);
+        Check(Editor.Visibility == Visibility.Visible && !AdvancedOptions.IsExpanded, "Settings or collapsed advanced options missing");
         foreach (var b in new[] { Backend.Nvidia, Backend.Amd, Backend.Cpu })
         {
             var tab = Tabs.Items.Cast<TabItem>().First(t => t.Tag?.ToString() == b.ToString());
@@ -405,10 +468,32 @@ public partial class MainWindow : Window
             PresetBox.SelectedValue = "balanced";
             Check(backend == b && ((TabItem)Tabs.SelectedItem).Tag?.ToString() == b.ToString(), "preset changed backend");
             Check(PresetBox.SelectedItem is SavedPreset p && p.Name == "Balanced / smaller file", "preset label");
+            SelectStep(2);
+            SelectStep(0);
+            SelectStep(1);
+            Check(PresetBox.SelectedItem is SavedPreset selected && selected.Id == "balanced" && backend == b, "workflow navigation renamed preset or changed backend");
             ((ComboBox)fields["Fps"]).SelectedItem = ((ComboBox)fields["Fps"]).Items.Cast<ComboBoxItem>().First(i => i.Content.ToString() == "Custom");
             ((TextBox)fields["CustomFps"]).Text = "60000/1001";
             Check(ReadOptions().Fps == "60000/1001", "custom FPS");
+            var options = ReadOptions();
+            SelectStep(2);
+            Check(OutputPage.Visibility == Visibility.Visible && OutputSummary.Text.Contains("60000/1001 fps"), "Output review does not reflect custom FPS");
+            Tabs.SelectedItem = Tabs.Items.Cast<TabItem>().First(t => t.Tag?.ToString() == "Misc");
+            Check(MiscPanel.Visibility == Visibility.Visible && StepNavigation.Visibility == Visibility.Collapsed, "Misc overlaps workflow");
+            Tabs.SelectedItem = tab;
+            Check(workflowStep == 2 && OutputPage.Visibility == Visibility.Visible && ReadOptions() == options, "Misc or workflow navigation lost settings");
+            SelectStep(0);
+            SelectStep(1);
+            Check(ReadOptions() == options && (string?)PresetBox.SelectedValue == "custom", "step navigation changed preset or options");
         }
+        ((TextBox)fields["CustomFps"]).Text = "invalid";
+        try { SelectStep(2); throw new InvalidOperationException("UI verification: invalid FPS reached Output"); }
+        catch (ArgumentException) { Check(workflowStep == 1, "invalid settings changed workflow step"); }
+        ((TextBox)fields["CustomFps"]).Text = "60000/1001";
+        SetBusy(true);
+        SelectStep(0);
+        Check(workflowStep == 1 && !StepNavigation.IsEnabled && !WorkflowActions.IsEnabled && CancelQueueButton.Visibility == Visibility.Visible, "busy workflow remains editable");
+        SetBusy(false);
         settings.Profiles = originalProfiles;
         settings.SelectedPresets = originalSelected;
         backend = originalBackend;
@@ -456,7 +541,23 @@ public partial class MainWindow : Window
             Check(jobs.Count == 3 && jobs.All(j => j.Status == "Completed") && !busy, "second queue cannot complete without restarting");
             await Task.Delay(180);
         }
-        File.WriteAllText(imagePath + ".checks.txt", "PASS native WPF initialization, supported backend tabs, backend-stable preset names, custom rational FPS, sequential conversion, re-adding a completed input and processing a new video without restarting. Window was not shown.");
+        File.WriteAllText(imagePath + ".checks.txt", "PASS native WPF initialization, Guided steps and review, invalid settings blocked, busy navigation locked, Misc round-trip, stable presets/custom FPS, sequential conversion, re-adding a completed input and processing a new video without restarting. Window was not shown.");
+    }
+    internal void PrepareRenderStep(int step, bool advanced = false)
+    {
+        SelectStep(step);
+        AdvancedOptions.IsExpanded = advanced;
+        FreezeForRender();
+    }
+    internal void VerifyRenderLayout(FrameworkElement root, double height)
+    {
+        foreach (var control in new FrameworkElement[] { StepNavigation, WorkflowActions, JobProgress, StartButton })
+        {
+            if (control.Visibility != Visibility.Visible) continue;
+            var position = control.TranslatePoint(new Point(), root);
+            if (control.ActualHeight <= 0 || control.ActualWidth <= 0 || position.Y < -1 || position.Y + control.ActualHeight > height + 1)
+                throw new InvalidOperationException("UI verification: workflow control outside viewport: " + control.Name);
+        }
     }
     internal void FreezeForRender()
     {
@@ -527,6 +628,7 @@ public partial class MainWindow : Window
         CancelCurrentButton.IsEnabled = value && currentCancellation is not null;
         StartButton.IsEnabled = !value && jobs.Any(j => j.Media is not null && j.Status != "Completed");
         InstallUpdateButton.IsEnabled = !value;
+        UpdateWorkflow();
         if (!value && closeRequested)
             Dispatcher.BeginInvoke(Close);
     }
@@ -616,6 +718,9 @@ public partial class MainWindow : Window
         if (paths.Length == 0)
             return;
         settings.Profiles[backend] = ReadOptions();
+        if ((Tabs.SelectedItem as TabItem)?.Tag?.ToString() == "Misc")
+            Tabs.SelectedItem = Tabs.Items.Cast<TabItem>().First(t => t.Tag?.ToString() == backend.ToString());
+        SelectStep(0);
         engine = CreateEngine();
         SetBusy(true);
         queueCancellation = new();
@@ -679,6 +784,7 @@ public partial class MainWindow : Window
         foreach (var job in QueueGrid.SelectedItems.Cast<QueueJob>().ToArray())
             jobs.Remove(job);
         StartButton.IsEnabled = jobs.Any(j => j.Media is not null && j.Status != "Completed");
+        UpdateWorkflow();
     }
     private void ClearQueue(object sender, RoutedEventArgs e)
     {
@@ -686,6 +792,7 @@ public partial class MainWindow : Window
         {
             jobs.Clear();
             StartButton.IsEnabled = false;
+            UpdateWorkflow();
         }
     }
     private void QueueSelectionChanged(object sender, SelectionChangedEventArgs e)
@@ -745,6 +852,9 @@ public partial class MainWindow : Window
     {
         if (busy)
             return;
+        if ((Tabs.SelectedItem as TabItem)?.Tag?.ToString() == "Misc")
+            Tabs.SelectedItem = Tabs.Items.Cast<TabItem>().First(t => t.Tag?.ToString() == backend.ToString());
+        SelectStep(2);
         var options = ReadOptions();
         ReadMisc();
         settings.Profiles[backend] = options;
@@ -936,8 +1046,7 @@ public partial class MainWindow : Window
         AutoUpdates.IsChecked = true;
         BuildForm();
         ReloadPresets();
-        Editor.Visibility = Visibility.Visible;
-        MiscPanel.Visibility = Visibility.Collapsed;
+        SelectStep(0);
         storage.Save(settings);
     }
     private void WindowClosing(object? sender, CancelEventArgs e)

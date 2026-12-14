@@ -18,15 +18,59 @@
   <Style TargetType="DataGrid"><Setter Property="Background" Value="#000000"/><Setter Property="Foreground" Value="#EEEEF0"/><Setter Property="RowBackground" Value="#090909"/><Setter Property="AlternatingRowBackground" Value="#101010"/><Setter Property="BorderBrush" Value="#333333"/><Setter Property="GridLinesVisibility" Value="Horizontal"/><Setter Property="HorizontalGridLinesBrush" Value="#222222"/><Setter Property="HeadersVisibility" Value="Column"/><Setter Property="MinColumnWidth" Value="80"/><Setter Property="AutoGenerateColumns" Value="False"/><Setter Property="CanUserAddRows" Value="False"/><Setter Property="IsReadOnly" Value="True"/></Style>
   <Style TargetType="DataGridColumnHeader"><Setter Property="Background" Value="#161616"/><Setter Property="Foreground" Value="#BBBBBB"/><Setter Property="Padding" Value="8"/><Setter Property="BorderThickness" Value="0"/></Style>
   <Style TargetType="DataGridCell"><Setter Property="Padding" Value="6"/><Style.Triggers><Trigger Property="IsSelected" Value="True"><Setter Property="Background" Value="#203147"/><Setter Property="Foreground" Value="#FFFFFF"/></Trigger></Style.Triggers></Style>
+  <Style x:Key="WorkflowStep" TargetType="RadioButton">
+   <Setter Property="Foreground" Value="#AAAAAA"/><Setter Property="Padding" Value="16,12"/><Setter Property="HorizontalContentAlignment" Value="Center"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="RadioButton"><Border x:Name="Step" Background="Transparent" BorderBrush="#333333" BorderThickness="0,0,0,2" Padding="{TemplateBinding Padding}"><ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"/></Border><ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter Property="Foreground" Value="{StaticResource Accent}"/><Setter TargetName="Step" Property="BorderBrush" Value="{StaticResource Accent}"/></Trigger><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Step" Property="Background" Value="#222222"/></Trigger><Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Step" Property="Background" Value="#141414"/></Trigger><Trigger Property="IsEnabled" Value="False"><Setter Property="Opacity" Value="0.5"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+  </Style>
+  <Style TargetType="Expander">
+   <Setter Property="Foreground" Value="#BBBBBB"/>
+   <Setter Property="Template"><Setter.Value><ControlTemplate TargetType="Expander"><StackPanel>
+    <ToggleButton Content="{TemplateBinding Header}" Foreground="{TemplateBinding Foreground}" IsChecked="{Binding IsExpanded,RelativeSource={RelativeSource TemplatedParent},Mode=TwoWay}" HorizontalContentAlignment="Left">
+     <ToggleButton.Template><ControlTemplate TargetType="ToggleButton"><Border x:Name="Header" Background="Transparent" Padding="0,7"><DockPanel><TextBlock x:Name="Arrow" Text="›" Width="22" Foreground="{StaticResource Accent}"/><ContentPresenter/></DockPanel></Border><ControlTemplate.Triggers><Trigger Property="IsChecked" Value="True"><Setter TargetName="Arrow" Property="Text" Value="⌄"/></Trigger><Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Header" Property="Background" Value="#242424"/></Trigger></ControlTemplate.Triggers></ControlTemplate></ToggleButton.Template>
+    </ToggleButton>
+    <ContentPresenter x:Name="Body" Visibility="Collapsed"/>
+   </StackPanel><ControlTemplate.Triggers><Trigger Property="IsExpanded" Value="True"><Setter TargetName="Body" Property="Visibility" Value="Visible"/></Trigger></ControlTemplate.Triggers></ControlTemplate></Setter.Value></Setter>
+  </Style>
  </Window.Resources>
- <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
-  <StackPanel Margin="22,16">
-   <DockPanel Margin="0,0,0,12"><TextBlock x:Name="AppTitle" Text="GUpscaler_" FontSize="21"/><TextBlock x:Name="ToolStatus" Text="Checking tools…" Foreground="#AAAAAA" HorizontalAlignment="Right" VerticalAlignment="Center" TextWrapping="Wrap" MaxWidth="640"/></DockPanel>
-   <TabControl x:Name="Tabs" SelectionChanged="TabChanged" Background="Transparent" BorderThickness="0" Margin="0,0,0,12"><TabItem Header="NVIDIA" Tag="Nvidia"/><TabItem Header="AMD" Tag="Amd"/><TabItem Header="CPU" Tag="Cpu"/><TabItem Header="Misc" Tag="Misc"/></TabControl>
-   <StackPanel x:Name="Editor">
-    <DockPanel Margin="0,0,0,12"><StackPanel Orientation="Horizontal" DockPanel.Dock="Right"><Button Content="Save preset" Click="SavePreset"/><Button Content="Manage" Click="ManagePresets"/></StackPanel><ComboBox x:Name="PresetBox" DisplayMemberPath="Name" SelectedValuePath="Id" SelectionChanged="PresetChanged" AutomationProperties.Name="Preset" Margin="0,4,8,4"/></DockPanel>
-    <Border x:Name="AnimationHost" Background="Transparent"><Border.RenderTransform><TranslateTransform/></Border.RenderTransform><Grid x:Name="Form" MinHeight="245"/></Border>
-   </StackPanel>
+
+ <Grid Margin="22,16" Background="#000000" TextElement.FontFamily="Consolas" TextElement.FontSize="13" TextElement.Foreground="#EEEEF0">
+  <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/></Grid.RowDefinitions>
+  <DockPanel Margin="0,0,0,16"><TextBlock x:Name="AppTitle" Text="GUpscaler_" FontSize="21"/><TextBlock x:Name="ToolStatus" Text="Checking tools…" Foreground="#AAAAAA" HorizontalAlignment="Right" VerticalAlignment="Center" TextWrapping="Wrap"/></DockPanel>
+  <TabControl Grid.Row="1" x:Name="Tabs" SelectionChanged="TabChanged" Background="Transparent" BorderThickness="0" Margin="0,0,0,10"><TabItem Header="NVIDIA" Tag="Nvidia"/><TabItem Header="AMD" Tag="Amd"/><TabItem Header="CPU" Tag="Cpu"/><TabItem Header="Misc" Tag="Misc"/></TabControl>
+  <StackPanel Grid.Row="2">
+   <Border x:Name="UpdateBanner" Visibility="Collapsed" BorderBrush="{StaticResource Accent}" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,8"><DockPanel><Button x:Name="InstallUpdateButton" DockPanel.Dock="Right" Content="Update &amp; restart" Click="InstallUpdateClicked"/><TextBlock x:Name="UpdateMessage" VerticalAlignment="Center" Foreground="{StaticResource Accent}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/></DockPanel></Border>
+   <TextBlock x:Name="Notice" TextWrapping="Wrap" Foreground="#8DBAFF" Margin="0,8" AutomationProperties.LiveSetting="Polite"><TextBlock.Style><Style TargetType="TextBlock"><Style.Triggers><Trigger Property="Text" Value=""><Setter Property="Visibility" Value="Collapsed"/></Trigger></Style.Triggers></Style></TextBlock.Style></TextBlock>
+
+  </StackPanel>
+  <UniformGrid Grid.Row="3" x:Name="StepNavigation" Columns="3" Margin="0,0,0,20">
+   <RadioButton x:Name="VideosStep" Content="1 · Videos" Tag="0" GroupName="Workflow" Style="{StaticResource WorkflowStep}" Checked="StepChanged"/>
+   <RadioButton x:Name="SettingsStep" Content="2 · Settings" Tag="1" GroupName="Workflow" Style="{StaticResource WorkflowStep}" Checked="StepChanged"/>
+   <RadioButton x:Name="OutputStep" Content="3 · Output" Tag="2" GroupName="Workflow" Style="{StaticResource WorkflowStep}" Checked="StepChanged"/>
+  </UniformGrid>
+  <Border Grid.Row="4" x:Name="AnimationHost" Background="Transparent"><Border.RenderTransform><TranslateTransform/></Border.RenderTransform>
+   <ScrollViewer x:Name="PageScroll" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled" Padding="0,0,8,0">
+    <Grid>
+     <StackPanel x:Name="VideosPage">
+      <TextBlock x:Name="QueueCount" Text="0 videos" Foreground="#AAAAAA"/>
+   <Border BorderBrush="#343434" BorderThickness="0,1,0,0" Margin="0,8,0,0" Padding="0,10,0,0"><DockPanel><StackPanel Orientation="Horizontal" DockPanel.Dock="Right"><Button Content="+ Add video" Click="AddVideo"/><Button Content="Add folder" Click="AddFolder"/><Button Content="Remove" Click="RemoveSelected"/><Button Content="Clear" Click="ClearQueue"/></StackPanel><TextBlock Text="QUEUE" Foreground="#AAAAAA" VerticalAlignment="Center"/></DockPanel></Border>
+   <DataGrid x:Name="QueueGrid" Height="260" Margin="0,8" SelectionMode="Extended" SelectionChanged="QueueSelectionChanged" AutomationProperties.Name="Video queue"><DataGrid.Columns><DataGridTextColumn Header="File" Binding="{Binding Name}" Width="*"/><DataGridTextColumn Header="Source" Binding="{Binding Source}" Width="160"/><DataGridTextColumn Header="Duration" Binding="{Binding Duration}" Width="80"/><DataGridTextColumn Header="Size" Binding="{Binding Size}" Width="80"/><DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="100"/></DataGrid.Columns></DataGrid>
+
+      <TextBlock Text="Drop videos here or use Add video." Foreground="#AAAAAA" Margin="0,8"/>
+     </StackPanel>
+     <StackPanel x:Name="Editor" Visibility="Collapsed">
+      <DockPanel Margin="0,0,0,22"><StackPanel Orientation="Horizontal" DockPanel.Dock="Right" VerticalAlignment="Bottom"><Button Content="Save preset" Click="SavePreset"/><Button Content="Manage" Click="ManagePresets"/></StackPanel><StackPanel><Label Content="Preset" Target="{Binding ElementName=PresetBox}"/><ComboBox x:Name="PresetBox" DisplayMemberPath="Name" SelectedValuePath="Id" SelectionChanged="PresetChanged" AutomationProperties.Name="Preset" Margin="0,0,8,4"/></StackPanel></DockPanel>
+      <Grid x:Name="Form"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions></Grid>
+      <Expander x:Name="AdvancedOptions" Header="Encoding &amp; audio" Foreground="#BBBBBB" Margin="0,18,0,0">
+       <Grid x:Name="AdvancedForm" Margin="0,18,0,0"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions></Grid>
+      </Expander>
+     </StackPanel>
+     <StackPanel x:Name="OutputPage" Visibility="Collapsed">
+   <Grid Margin="0,8"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel><Label Content="Output folder" Target="{Binding ElementName=OutputFolder}"/><TextBox x:Name="OutputFolder" AutomationProperties.Name="Output folder"/></StackPanel><Button Grid.Column="1" Content="Browse" Click="ChooseOutput" VerticalAlignment="Bottom"/><Button Grid.Column="2" Content="Open output" Click="OpenOutput" VerticalAlignment="Bottom"/></Grid>
+   <TextBlock x:Name="OutputPreview" Foreground="#AAAAAA" FontSize="11" TextWrapping="Wrap"/>
+
+      <Grid x:Name="OutputOptions" Margin="0,16"><Grid.ColumnDefinitions><ColumnDefinition/><ColumnDefinition/></Grid.ColumnDefinitions></Grid>
+      <Border Background="#101010" CornerRadius="8" BorderBrush="#333333" BorderThickness="1" Padding="18" Margin="0,12"><TextBlock x:Name="OutputSummary" TextWrapping="Wrap" Foreground="#EEEEF0" AutomationProperties.LiveSetting="Polite"/></Border>
+     </StackPanel>
    <StackPanel x:Name="MiscPanel" Visibility="Collapsed" MinHeight="310">
     <Label Content="FFmpeg path" Target="{Binding ElementName=FfmpegBox}"/><TextBox x:Name="FfmpegBox" AutomationProperties.Name="FFmpeg path"/>
     <Label Content="FFprobe path" Target="{Binding ElementName=FfprobeBox}" Margin="0,10,0,0"/><TextBox x:Name="FfprobeBox" AutomationProperties.Name="FFprobe path"/>
@@ -34,16 +78,16 @@
     <WrapPanel><Button Content="Install FFmpeg to C:\ffmpeg" Click="InstallToolsClicked"/><Button Content="Run diagnostics" Click="RunDiagnostics"/><Button Content="Open logs" Click="OpenLogs"/><Button Content="Restore defaults" Click="RestoreDefaults"/></WrapPanel><TextBlock x:Name="DataLocation" TextWrapping="Wrap" Foreground="#AAAAAA"/>
     <WrapPanel Margin="0,12,0,0"><Button x:Name="CheckUpdatesButton" Content="Check for updates" Click="CheckUpdatesClicked"/><CheckBox x:Name="AutoUpdates" Content="Check updates on startup"/><TextBlock x:Name="UpdateStatus" VerticalAlignment="Center" Foreground="#AAAAAA" TextWrapping="Wrap"/></WrapPanel>
    </StackPanel>
-   <Border x:Name="UpdateBanner" Visibility="Collapsed" BorderBrush="{StaticResource Accent}" BorderThickness="1" CornerRadius="6" Padding="10" Margin="0,8"><DockPanel><Button x:Name="InstallUpdateButton" DockPanel.Dock="Right" Content="Update &amp; restart" Click="InstallUpdateClicked"/><TextBlock x:Name="UpdateMessage" VerticalAlignment="Center" Foreground="{StaticResource Accent}" TextWrapping="Wrap" AutomationProperties.LiveSetting="Polite"/></DockPanel></Border>
-   <TextBlock x:Name="Notice" TextWrapping="Wrap" Foreground="#8DBAFF" Margin="0,8" AutomationProperties.LiveSetting="Polite"/>
-   <Border BorderBrush="#343434" BorderThickness="0,1,0,0" Margin="0,8,0,0" Padding="0,10,0,0"><DockPanel><StackPanel Orientation="Horizontal" DockPanel.Dock="Right"><Button Content="+ Add video" Click="AddVideo"/><Button Content="Add folder" Click="AddFolder"/><Button Content="Remove" Click="RemoveSelected"/><Button Content="Clear" Click="ClearQueue"/></StackPanel><TextBlock Text="QUEUE" Foreground="#AAAAAA" VerticalAlignment="Center"/></DockPanel></Border>
-   <DataGrid x:Name="QueueGrid" Height="150" Margin="0,8" SelectionMode="Extended" SelectionChanged="QueueSelectionChanged" AutomationProperties.Name="Video queue"><DataGrid.Columns><DataGridTextColumn Header="File" Binding="{Binding Name}" Width="*"/><DataGridTextColumn Header="Source" Binding="{Binding Source}" Width="200"/><DataGridTextColumn Header="Duration" Binding="{Binding Duration}" Width="90"/><DataGridTextColumn Header="Size" Binding="{Binding Size}" Width="90"/><DataGridTextColumn Header="Status" Binding="{Binding Status}" Width="110"/></DataGrid.Columns></DataGrid>
-   <Grid Margin="0,8"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions><StackPanel><Label Content="Output folder" Target="{Binding ElementName=OutputFolder}"/><TextBox x:Name="OutputFolder" AutomationProperties.Name="Output folder"/></StackPanel><Button Grid.Column="1" Content="Browse" Click="ChooseOutput" VerticalAlignment="Bottom"/><Button Grid.Column="2" Content="Open output" Click="OpenOutput" VerticalAlignment="Bottom"/></Grid>
-   <TextBlock x:Name="OutputPreview" Foreground="#AAAAAA" FontSize="11" TextWrapping="Wrap"/>
-   <DockPanel Margin="0,16,0,8"><TextBlock x:Name="PercentText" DockPanel.Dock="Right" Text="0%" HorizontalAlignment="Right"/><TextBlock x:Name="StageText" Text="Ready" AutomationProperties.LiveSetting="Polite"/></DockPanel>
+
+    </Grid>
+   </ScrollViewer>
+  </Border>
+  <DockPanel Grid.Row="5" x:Name="WorkflowActions" Margin="0,16,0,0"><Button x:Name="NextButton" DockPanel.Dock="Right" Content="Settings →" Click="NextStep" Background="#EEEEF0" Foreground="#000000" MinWidth="142"/><Button x:Name="BackButton" Content="Back" Click="PreviousStep" HorizontalAlignment="Left"/></DockPanel>
+  <StackPanel Grid.Row="6">
+   <DockPanel Margin="0,16,0,8"><TextBlock x:Name="PercentText" DockPanel.Dock="Right" Text="0%" HorizontalAlignment="Right"/><TextBlock x:Name="StageText" Text="Ready" TextTrimming="CharacterEllipsis" AutomationProperties.LiveSetting="Polite"/></DockPanel>
    <ProgressBar x:Name="JobProgress" Height="6" Maximum="100" Background="#242424" Foreground="#8DBAFF" BorderThickness="0" AutomationProperties.Name="Encoding progress"/>
-   <DockPanel Margin="0,12,0,0"><StackPanel Orientation="Horizontal" DockPanel.Dock="Right"><Button x:Name="CancelCurrentButton" Content="Cancel current" IsEnabled="False" Click="CancelCurrent"/><Button x:Name="CancelQueueButton" Content="Cancel queue" IsEnabled="False" Click="CancelQueue"/><Button x:Name="StartButton" Content="Start queue" Background="#EEEEF0" Foreground="#000000" Click="StartQueue"/></StackPanel><TextBlock x:Name="Statistics" Text="— fps · —x · —:—" Foreground="#AAAAAA" VerticalAlignment="Center" TextWrapping="Wrap"/></DockPanel>
-   <Expander Header="Details / log" Foreground="#AAAAAA" Margin="0,8"><StackPanel><TextBox x:Name="Details" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="200" VerticalScrollBarVisibility="Auto"/><Button Content="Copy details" Click="CopyDetails" HorizontalAlignment="Right"/></StackPanel></Expander>
+   <DockPanel Margin="0,12,0,0"><WrapPanel DockPanel.Dock="Right"><Button x:Name="CancelCurrentButton" Visibility="Collapsed" Content="Cancel current" IsEnabled="False" Click="CancelCurrent"/><Button x:Name="CancelQueueButton" Visibility="Collapsed" Content="Cancel queue" IsEnabled="False" Click="CancelQueue"/><Button x:Name="StartButton" Content="Start queue" Background="#EEEEF0" Foreground="#000000" Click="StartQueue"/></WrapPanel><TextBlock x:Name="Statistics" Text="— fps · —x · —:—" Foreground="#AAAAAA" VerticalAlignment="Center" TextWrapping="Wrap"/></DockPanel>
+   <Expander Header="Details / log" Foreground="#AAAAAA" Margin="0,8"><StackPanel><TextBox x:Name="Details" IsReadOnly="True" AcceptsReturn="True" TextWrapping="Wrap" MaxHeight="100" VerticalScrollBarVisibility="Auto"/><Button Content="Copy details" Click="CopyDetails" HorizontalAlignment="Right"/></StackPanel></Expander>
   </StackPanel>
- </ScrollViewer>
+ </Grid>
 </Window>

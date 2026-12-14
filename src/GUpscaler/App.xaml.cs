@@ -27,7 +27,6 @@ public partial class App : Application
                     {
                         await window.InitializeTools();
                         await window.VerifyAndPrepareRender(Path.GetFullPath(e.Args[1]));
-                        window.FreezeForRender();
                         var content = (FrameworkElement)window.Content;
                         window.Content = null;
                         content.Resources.MergedDictionaries.Add(window.Resources);
@@ -38,18 +37,23 @@ public partial class App : Application
                             control.Foreground = window.Foreground;
                             control.Background = window.Background;
                         }
-                        using var hiddenSource = new System.Windows.Interop.HwndSource(new System.Windows.Interop.HwndSourceParameters("GUpscaler offscreen check") { Width = 1000, Height = 1200, WindowStyle = 0, ExtendedWindowStyle = 0x08000080, PositionX = -32000, PositionY = -32000 });
+                        using var hiddenSource = new System.Windows.Interop.HwndSource(new System.Windows.Interop.HwndSourceParameters("GUpscaler offscreen check") { Width = 1000, Height = 900, WindowStyle = 0, ExtendedWindowStyle = 0x08000080, PositionX = -32000, PositionY = -32000 });
                         hiddenSource.RootVisual = content;
-                        await Task.Delay(180);
-                        content.Measure(new Size(1000, 1200));
-                        content.Arrange(new Rect(0, 0, 1000, 1200));
-                        content.UpdateLayout();
-                        var bitmap = new RenderTargetBitmap(1000, 1200, 96, 96, PixelFormats.Pbgra32);
-                        bitmap.Render(content);
-                        var encoder = new PngBitmapEncoder();
-                        encoder.Frames.Add(BitmapFrame.Create(bitmap));
-                        using var file = File.Create(e.Args[1]);
-                        encoder.Save(file);
+                        foreach (var view in new (int Step, string Suffix, int Width, int Height, bool Advanced)[] { (0, ".videos.png", 1000, 900, false), (1, ".png", 1000, 900, false), (2, ".output.png", 1000, 900, false), (1, ".advanced.png", 760, 650, true), (2, ".small.png", 760, 650, false) })
+                        {
+                            window.PrepareRenderStep(view.Step, view.Advanced);
+                            content.Measure(new Size(view.Width, view.Height));
+                            content.Arrange(new Rect(0, 0, view.Width, view.Height));
+                            content.UpdateLayout();
+                            await Task.Delay(180);
+                            window.VerifyRenderLayout(content, view.Height);
+                            var bitmap = new RenderTargetBitmap(view.Width, view.Height, 96, 96, PixelFormats.Pbgra32);
+                            bitmap.Render(content);
+                            var encoder = new PngBitmapEncoder();
+                            encoder.Frames.Add(BitmapFrame.Create(bitmap));
+                            using var file = File.Create(Path.ChangeExtension(e.Args[1], null) + view.Suffix);
+                            encoder.Save(file);
+                        }
                         Shutdown(0);
                     }
                     catch (Exception error) { File.WriteAllText(e.Args[1] + ".error.txt", error.ToString()); Shutdown(1); }
