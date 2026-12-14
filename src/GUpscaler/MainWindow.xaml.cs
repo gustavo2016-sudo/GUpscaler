@@ -27,6 +27,24 @@ public partial class MainWindow : Window
     private readonly bool renderOnly;
     private bool checkingUpdates, updatingAndClosing;
     private UpdateRelease? availableUpdate;
+    private string compatibilityNotice = "";
+    private string? detectedTools;
+    private MediaInfo[] PendingMedia => jobs.Where(j => j.Media is not null && j.Status != "Completed").Select(j => j.Media!).ToArray();
+    private string[] ValidFilters(JobOptions o) => (capabilities?.AvailableFilters() ?? JobPlanner.Filters).Where(f => o.Height == 0 || PendingMedia.All(m => JobPlanner.CanScale(m, f, o.Height))).ToArray();
+    private JobOptions SupportedOptions(JobOptions o)
+    {
+        if (capabilities is null) return o;
+        var codecs = capabilities.Codecs(o.Backend).ToArray();
+        if (codecs.Length == 0) return o;
+        if (!codecs.Contains(o.Codec)) o = o with { Codec = codecs[0] };
+        var presets = capabilities.Presets(o).ToArray();
+        if (!presets.Contains(o.Preset)) o = o with { Preset = presets[0] };
+        var modes = capabilities.Modes(o).ToArray();
+        if (!modes.Contains(o.Mode)) o = o with { Mode = modes[0] };
+        var filters = ValidFilters(o);
+        if (!filters.Contains(o.Filter)) o = filters.Length > 0 ? o with { Filter = filters[0] } : o with { Height = 0, Filter = "Lanczos" };
+        return o;
+    }
 
     public MainWindow(bool renderOnly = false)
     {
@@ -103,7 +121,11 @@ public partial class MainWindow : Window
             Form.ColumnDefinitions.Clear();
             Form.ColumnDefinitions.Add(new());
             Form.ColumnDefinitions.Add(new());
-            var o = settings.Profiles[backend];
+            var previous = settings.Profiles[backend];
+            var o = SupportedOptions(previous);
+            settings.Profiles[backend] = o;
+            compatibilityNotice = previous == o ? "" : "Unsupported saved options adjusted: " + previous.Codec + "/" + previous.Filter + "/" + previous.Preset + "/" + previous.Mode + " → " + o.Codec + "/" + o.Filter + "/" + o.Preset + "/" + o.Mode;
+            if (previous != o) settings.SelectedPresets[backend] = "custom";
             Grid Group(string heading, int column)
             {
                 var stack = new StackPanel { Margin = new Thickness(column == 0 ? 0 : 12, 0, column == 0 ? 12 : 0, 0) };
@@ -134,7 +156,10 @@ public partial class MainWindow : Window
                 if (control is ComboBox combo)
                     combo.SelectionChanged += FieldChanged;
                 if (control is TextBox text)
+                {
                     text.TextChanged += FieldChanged;
+                    text.LostFocus += FieldChanged;
+                }
                 if (control is CheckBox check)
                 {
                     check.Checked += FieldChanged;
@@ -153,7 +178,7 @@ public partial class MainWindow : Window
             {
                 Text = value
             };
-            Field(video, "Filter", "Scaling", Combo(JobPlanner.Filters, o.Filter));
+            Field(video, "Filter", "Scaling", Combo(ValidFilters(o).DefaultIfEmpty("Lanczos"), o.Filter));
             Field(video, "Height", "Resolution", Combo(["Original", "720", "1080", "1440", "2160", "Custom"], o.Height == 0 ? "Original" : new[] { 720, 1080, 1440, 2160 }.Contains(o.Height) ? o.Height.ToString() : "Custom"));
             Field(video, "CustomHeight", "Custom height", Text(o.Height == 0 ? "1080" : o.Height.ToString()));
             Field(video, "Fps", "Output FPS", Combo(["Source", "30", "48", "50", "60", "Custom"], new[] { "Source", "30", "48", "50", "60" }.Contains(o.Fps) ? o.Fps : "Custom"));
@@ -165,37 +190,15 @@ public partial class MainWindow : Window
             Field(video, "Streams", "Incompatible streams", Combo(["Preserve", "Convert", "Omit"], o.StreamPolicy));
             Field(video, "Metadata", "Metadata / chapters", new CheckBox { Content = "Preserve", IsChecked = o.PreserveMetadata });
             Field(video, "Folders", "Folder structure", new CheckBox { Content = "Preserve", IsChecked = o.PreserveFolders });
-            Field(encoding, "Codec", "Codec", Combo(["h264", "hevc"], o.Codec));
-            var presets = backend switch
-            {
-                Backend.Nvidia => new[] { "p1", "p2", "p3", "p4", "p5", "p6", "p7" },
-                Backend.Amd => ["quality", "balanced", "speed"],
-                Backend.Intel => ["veryfast", "faster", "fast", "medium", "slow", "slower", "veryslow"],
-                _ => JobPlanner.CpuPresets
-            };
-            if (backend != Backend.Cpu && capabilities?.EncoderHelp.TryGetValue(o.Encoder, out var help) == true)
-                presets = presets.Where(p => help.Contains(p, StringComparison.Ordinal)).ToArray();
-            Field(encoding, "Preset", "Encoder preset", Combo(presets, o.Preset));
-            Field(encoding, "Mode", "Rate control", Combo(backend switch
-            {
-                Backend.Nvidia => ["vbr", "cbr", "cqp"],
-                Backend.Amd => ["cqp", "vbr", "cbr"],
-                Backend.Intel => ["quality", "vbr", "cbr"],
-                _ => new[] { "crf", "abr" }
-            }, o.Mode));
+            Field(encoding, "Codec", "Codec", Combo(capabilities?.Codecs(backend) ?? ["h264", "hevc"], o.Codec));
+            Field(encoding, "Preset", "Encoder preset", Combo(capabilities?.Presets(o) ?? JobPlanner.Presets(backend), o.Preset));
+            Field(encoding, "Mode", "Rate control", Combo(capabilities?.Modes(o) ?? JobPlanner.Modes(backend), o.Mode));
             Field(encoding, "Bitrate", "Bitrate · Mbps", Text(o.Bitrate.ToString(CultureInfo.InvariantCulture)));
             Field(encoding, "Maximum", "Max bitrate · Mbps", Text(o.MaxBitrate.ToString(CultureInfo.InvariantCulture)));
             Field(encoding, "Quality", backend == Backend.Cpu ? "CRF" : backend == Backend.Intel ? "Quality" : "CQ / QP", Text(o.Quality.ToString()));
             Field(encoding, "QpI", "I-frame QP", Text(o.QpI.ToString()));
             Field(encoding, "QpP", "P-frame QP", Text(o.QpP.ToString()));
             Field(encoding, "QpB", "B-frame QP", Text(o.QpB.ToString()));
-            var filterCombo = (ComboBox)fields["Filter"];
-            foreach (ComboBoxItem item in filterCombo.Items)
-            {
-                var reason = item.Content.ToString() == "FSRCNNX" ? capabilities?.ShaderError : item.Content.ToString() == "HQX" && capabilities is not null && !capabilities.Filters.Contains("hqx") ? "HQX is not in this FFmpeg build." : null;
-                item.IsEnabled = reason is null;
-                item.ToolTip = reason;
-            }
             fields["Streams"].ToolTip = "Preserve blocks incompatible streams; Convert explicitly converts compatible text/audio; Omit explicitly drops incompatible streams. The preflight lists changes.";
             UpdateFields();
         }
@@ -219,8 +222,8 @@ public partial class MainWindow : Window
             _ => false
         });
         foreach (var key in new[] { "QpI", "QpP", "QpB" })
-            Show(key, backend == Backend.Amd && mode == "cqp");
-        fields["Filter"].IsEnabled = V("Height") != "Original";
+            Show(key, backend == Backend.Amd && mode == "cqp" && (key != "QpB" || V("Codec") == "h264"));
+        Show("Filter", V("Height") != "Original");
         foreach (var group in Form.Children.Cast<StackPanel>().Select(s => s.Children.OfType<Grid>().Single()))
         {
             var visible = group.Children.Cast<FrameworkElement>().Where(c => c.Visibility == Visibility.Visible).ToArray();
@@ -256,7 +259,13 @@ public partial class MainWindow : Window
                 ((TextBox)fields[key]).Text = qp[i++].ToString();
             loading = false;
         }
-        UpdateFields();
+        var refresh = new[] { "Codec", "Preset", "Mode", "Height" }.Any(key => ReferenceEquals(sender, fields[key])) || ReferenceEquals(sender, fields["CustomHeight"]) && e.RoutedEvent == LostFocusEvent;
+        if (refresh)
+        {
+            try { settings.Profiles[backend] = ReadOptions(); BuildForm(); AvailabilityNotice(); }
+            catch (ArgumentException) { UpdateFields(); }
+        }
+        else UpdateFields();
         settings.SelectedPresets[backend] = "custom";
         ReloadPresets("custom");
     }
@@ -264,7 +273,7 @@ public partial class MainWindow : Window
     {
         var previous = loading;
         loading = true;
-        PresetBox.ItemsSource = Preferences.BuiltIns(backend).Concat(settings.Presets.Where(p => p.Backend == backend)).Append(new("custom", "Custom", backend, settings.Profiles[backend], true)).ToList();
+        PresetBox.ItemsSource = Preferences.BuiltIns(backend).Concat(settings.Presets.Where(p => p.Backend == backend)).Where(p => capabilities is null || capabilities.Supports(p.Options) && ValidFilters(p.Options).Contains(p.Options.Filter)).Append(new("custom", "Custom", backend, settings.Profiles[backend], true)).ToList();
         PresetBox.SelectedValue = selected ?? settings.SelectedPresets.GetValueOrDefault(backend, "custom");
         if (PresetBox.SelectedItem is null)
             PresetBox.SelectedValue = "custom";
@@ -356,7 +365,7 @@ public partial class MainWindow : Window
         if (capabilities is null)
             return;
         var o = settings.Profiles[backend];
-        Notice.Text = !capabilities.Usable(o.Encoder) ? o.Encoder + " is unavailable. Check Misc → Run diagnostics." : o.Filter == "FSRCNNX" && o.Height != 0 && capabilities.ShaderError is not null ? "FSRCNNX unavailable. Choose another filter or check diagnostics." : "";
+        Notice.Text = !capabilities.Usable(o.Encoder) ? o.Encoder + " is unavailable. Check Misc → Run diagnostics." : o.Filter == "FSRCNNX" && o.Height != 0 && capabilities.ShaderError is not null ? "FSRCNNX unavailable. Choose another filter or check diagnostics." : compatibilityNotice;
     }
     private static string HardwareSummary()
     {
@@ -390,10 +399,12 @@ public partial class MainWindow : Window
         }
         foreach (var b in new[] { Backend.Nvidia, Backend.Amd, Backend.Cpu })
         {
-            Tabs.SelectedItem = Tabs.Items.Cast<TabItem>().First(t => t.Tag?.ToString() == b.ToString());
-            PresetBox.SelectedValue = "youtube4k";
+            var tab = Tabs.Items.Cast<TabItem>().First(t => t.Tag?.ToString() == b.ToString());
+            if (capabilities?.Codecs(b).Any() != true) { Check(!tab.IsEnabled, "unsupported backend remains enabled"); continue; }
+            Tabs.SelectedItem = tab;
+            PresetBox.SelectedValue = "balanced";
             Check(backend == b && ((TabItem)Tabs.SelectedItem).Tag?.ToString() == b.ToString(), "preset changed backend");
-            Check(PresetBox.SelectedItem is SavedPreset p && p.Name == "YouTube 4K", "preset label");
+            Check(PresetBox.SelectedItem is SavedPreset p && p.Name == "Balanced / smaller file", "preset label");
             ((ComboBox)fields["Fps"]).SelectedItem = ((ComboBox)fields["Fps"]).Items.Cast<ComboBoxItem>().First(i => i.Content.ToString() == "Custom");
             ((TextBox)fields["CustomFps"]).Text = "60000/1001";
             Check(ReadOptions().Fps == "60000/1001", "custom FPS");
@@ -431,9 +442,21 @@ public partial class MainWindow : Window
             ReloadPresets("custom");
             await Start();
             Check(jobs.Count == 2 && jobs.All(job => job.Status == "Completed") && PercentText.Text == "100%", "native UI queue did not complete");
+            Check(!StartButton.IsEnabled && !busy, "completed queue remains incorrectly runnable or busy");
+            var previousOutput = jobs.First().Output;
+            await Import([fixture], "");
+            Check(jobs.Count == 2 && jobs.Count(j => j.Status == "Waiting") == 1 && StartButton.IsEnabled, "completed input cannot be added again");
+            await Start();
+            Check(jobs.All(j => j.Status == "Completed") && File.Exists(previousOutput) && jobs.Last().Output != previousOutput, "repeat upscale failed or overwrote a completed output");
+            var third = Path.Combine(Path.GetDirectoryName(imagePath)!, "another-" + Guid.NewGuid().ToString("N") + ".mp4");
+            File.Copy(fixture, third);
+            await Import([third], "");
+            Check(StartButton.IsEnabled && !busy, "new video cannot be added after completion");
+            await Start();
+            Check(jobs.Count == 3 && jobs.All(j => j.Status == "Completed") && !busy, "second queue cannot complete without restarting");
             await Task.Delay(180);
         }
-        File.WriteAllText(imagePath + ".checks.txt", "PASS native WPF initialization, NVIDIA/AMD/CPU tabs, preset selection stays on backend, preset name, custom rational FPS, media import and an actual two-job sequential UI conversion. Window was not shown.");
+        File.WriteAllText(imagePath + ".checks.txt", "PASS native WPF initialization, supported backend tabs, backend-stable preset names, custom rational FPS, sequential conversion, re-adding a completed input and processing a new video without restarting. Window was not shown.");
     }
     internal void FreezeForRender()
     {
@@ -459,17 +482,38 @@ public partial class MainWindow : Window
         try
         {
             StageText.Text = "Detecting capabilities…";
-            capabilities = await engine.Detect(queueCancellation.Token);
+            string? backendNotice = null;
+            capabilities = await engine.Detect(queueCancellation.Token, new Progress<string>(text => { if (busy) StageText.Text = text; }));
+            detectedTools = engine.Ffmpeg + "\n" + engine.Ffprobe;
+            foreach (var tab in Tabs.Items.Cast<TabItem>().Where(t => Enum.TryParse<Backend>(t.Tag?.ToString(), out _)))
+            {
+                var b = Enum.Parse<Backend>(tab.Tag.ToString()!);
+                tab.IsEnabled = capabilities.Codecs(b).Any();
+                tab.ToolTip = tab.IsEnabled ? null : "No encoder configuration passed on this PC. See Misc diagnostics.";
+            }
+            if (!capabilities.Codecs(backend).Any())
+            {
+                var supported = Enum.GetValues<Backend>().Where(b => capabilities.Codecs(b).Any()).ToArray();
+                if (supported.Length == 0) throw new InvalidOperationException("No working encoder configuration was found. Check FFmpeg and drivers in Misc.");
+                var previousBackend = backend;
+                backend = supported.Contains(Backend.Cpu) ? Backend.Cpu : supported[0];
+                settings.Backend = backend;
+                loading = true;
+                Tabs.SelectedItem = Tabs.Items.Cast<TabItem>().First(t => t.Tag?.ToString() == backend.ToString());
+                loading = false;
+                backendNotice = previousBackend + " is unavailable. Selected " + backend + ".";
+            }
             ToolStatus.Text = capabilities.Version.Replace("ffmpeg version ", "").Split(" Copyright")[0];
-            var report = $"{Preferences.AppName} {typeof(App).Assembly.GetName().Version}\n{System.Runtime.InteropServices.RuntimeInformation.OSDescription} / {System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture}\nLogical CPUs: {Environment.ProcessorCount}\n" + HardwareSummary() + "\n" + capabilities.BuildConfiguration + "\n" + capabilities.ProbeVersion + "\n" + string.Join("\n", capabilities.Encoders.Select(p => p.Key + ": " + (p.Value ?? "Available (functional probe passed)"))) + "\nFSRCNNX: " + (capabilities.ShaderError ?? "Functional probe passed") + "\nFilters: " + string.Join(", ", capabilities.Filters.Order());
+            var report = $"{Preferences.AppName} {typeof(App).Assembly.GetName().Version}\n{System.Runtime.InteropServices.RuntimeInformation.OSDescription} / {System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture}\nLogical CPUs: {Environment.ProcessorCount}\n" + HardwareSummary() + "\n" + capabilities.BuildConfiguration + "\n" + capabilities.ProbeVersion + "\n" + string.Join("\n", capabilities.Encoders.Select(p => p.Key + ": " + (p.Value ?? "Available (functional probe passed)"))) + "\nFSRCNNX: " + (capabilities.ShaderError ?? "Functional probe passed") + "\nVulkan device: " + capabilities.VulkanDevice + "\nFilters: " + string.Join("\n", capabilities.FilterTests!.Select(p => p.Key + ": " + (p.Value ?? "Passed"))) + "\nEncoder configurations:\n" + string.Join("\n", capabilities.Configurations!.Select(p => p.Key + ": " + (p.Value ?? "Passed")));
             Details.Text = storage.Redact(report, settings.IncludePrivatePaths);
             Directory.CreateDirectory(storage.LogsDirectory);
             File.WriteAllText(Path.Combine(storage.LogsDirectory, "diagnostics.txt"), Details.Text);
-            if (capabilities.Usable("h264_qsv") || capabilities.Usable("hevc_qsv"))
+            if (capabilities.Codecs(Backend.Intel).Any())
                 if (!Tabs.Items.Cast<TabItem>().Any(t => t.Tag?.ToString() == "Intel"))
                     Tabs.Items.Insert(3, new TabItem { Header = "Intel", Tag = "Intel" });
             BuildForm();
             AvailabilityNotice();
+            if (backendNotice is not null) Notice.Text = backendNotice + " " + Notice.Text;
             StageText.Text = "Ready";
         }
         finally { queueCancellation.Dispose(); queueCancellation = null; SetBusy(false); }
@@ -477,10 +521,11 @@ public partial class MainWindow : Window
     private void SetBusy(bool value)
     {
         busy = value;
-        Tabs.IsEnabled = Editor.IsEnabled = MiscPanel.IsEnabled = OutputFolder.IsEnabled = QueueGrid.IsEnabled = !value;
+        Tabs.IsEnabled = MiscPanel.IsEnabled = OutputFolder.IsEnabled = QueueGrid.IsEnabled = !value;
+        Editor.IsEnabled = !value && (capabilities is null || capabilities.Codecs(backend).Any());
         CancelQueueButton.IsEnabled = value;
         CancelCurrentButton.IsEnabled = value && currentCancellation is not null;
-        StartButton.IsEnabled = !value && jobs.Any(j => j.Media is not null);
+        StartButton.IsEnabled = !value && jobs.Any(j => j.Media is not null && j.Status != "Completed");
         InstallUpdateButton.IsEnabled = !value;
         if (!value && closeRequested)
             Dispatcher.BeginInvoke(Close);
@@ -567,9 +612,10 @@ public partial class MainWindow : Window
     {
         if (busy)
             return;
-        var paths = inputs.Select(Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase).Where(p => !jobs.Any(j => string.Equals(j.Input, p, StringComparison.OrdinalIgnoreCase))).ToArray();
+        var paths = inputs.Select(Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase).Where(p => !jobs.Any(j => j.Status != "Completed" && string.Equals(j.Input, p, StringComparison.OrdinalIgnoreCase))).ToArray();
         if (paths.Length == 0)
             return;
+        settings.Profiles[backend] = ReadOptions();
         engine = CreateEngine();
         SetBusy(true);
         queueCancellation = new();
@@ -578,6 +624,7 @@ public partial class MainWindow : Window
             foreach (var path in paths)
             {
                 queueCancellation.Token.ThrowIfCancellationRequested();
+                foreach (var completed in jobs.Where(j => j.Status == "Completed" && string.Equals(j.Input, path, StringComparison.OrdinalIgnoreCase)).ToArray()) jobs.Remove(completed);
                 var job = new QueueJob { Input = path, ImportRoot = root, Status = "Probing" };
                 jobs.Add(job);
                 StageText.Text = "Probing " + job.Name;
@@ -590,7 +637,11 @@ public partial class MainWindow : Window
                 catch (Exception error) { job.Error = storage.Redact(error.Message); job.Status = "Failed"; ShowError(error); }
             }
             settings.LastInputFolder = Path.GetDirectoryName(paths[0]) ?? "";
+            BuildForm();
+            ReloadPresets();
+            AvailabilityNotice();
             StageText.Text = "Ready";
+            SetProgress(0);
         }
         finally { queueCancellation.Dispose(); queueCancellation = null; SetBusy(false); }
     }
@@ -627,7 +678,7 @@ public partial class MainWindow : Window
             return;
         foreach (var job in QueueGrid.SelectedItems.Cast<QueueJob>().ToArray())
             jobs.Remove(job);
-        StartButton.IsEnabled = jobs.Any(j => j.Media is not null);
+        StartButton.IsEnabled = jobs.Any(j => j.Media is not null && j.Status != "Completed");
     }
     private void ClearQueue(object sender, RoutedEventArgs e)
     {
@@ -698,11 +749,13 @@ public partial class MainWindow : Window
         ReadMisc();
         settings.Profiles[backend] = options;
         var selectedEngine = CreateEngine();
-        if (capabilities is null || engine?.Ffmpeg != selectedEngine.Ffmpeg || engine.Ffprobe != selectedEngine.Ffprobe)
+        if (capabilities is null || detectedTools != selectedEngine.Ffmpeg + "\n" + selectedEngine.Ffprobe)
             await InitializeTools();
         engine = selectedEngine;
         if (capabilities is null)
             throw new InvalidOperationException("Run diagnostics first.");
+        options = ReadOptions();
+        if (!capabilities.Supports(options)) throw new InvalidOperationException("This encoder combination did not pass diagnostics.");
         if (!capabilities.Usable(options.Encoder))
             throw new InvalidOperationException(options.Encoder + " unavailable. Choose a supported backend.\n" + capabilities.Encoders.GetValueOrDefault(options.Encoder));
         if (options.Filter == "FSRCNNX" && options.Height > 0 && capabilities.ShaderError is not null)
@@ -742,13 +795,25 @@ public partial class MainWindow : Window
             }
             if (jobs.Any(j => string.Equals(Path.GetFullPath(j.Input), Path.GetFullPath(destination), StringComparison.OrdinalIgnoreCase)))
                 throw new ArgumentException("An output path matches a queued input.");
-            var plan = JobPlanner.Build(job.Media!, options, destination);
+            var plan = JobPlanner.Build(job.Media!, options, destination, capabilities.VulkanDevice);
             reserved.Add(destination);
             plans.Add((job, destination, replace));
             summary.Add($"{job.Name}\n{job.Media!.Video.Width}×{job.Media.Video.Height} / {job.Media.SourceFps:0.###} fps → {plan.Width}×{plan.Height} / {(options.Fps == "Source" ? "source FPS" : options.Fps + " fps")}\n{destination}\n" + string.Join("\n", plan.Warnings));
         }
         if (plans.Count == 0)
             return;
+        SetBusy(true);
+        queueCancellation = new();
+        try
+        {
+            foreach (var planned in plans)
+            {
+                StageText.Text = "Checking compatibility · " + planned.Job.Name;
+                await engine.VerifyPlan(JobPlanner.Build(planned.Job.Media!, options, planned.Path, capabilities.VulkanDevice), queueCancellation.Token);
+            }
+        }
+        finally { queueCancellation.Dispose(); queueCancellation = null; SetBusy(false); }
+        if (closeRequested) return;
         var preflight = $"{plans.Count} job(s) · {options.Encoder} · {options.Preset} · {options.Mode}\n{options.Filter} · audio {(options.CopyAudio ? "copy" : "AAC")} · interpolation OFF\n\n" + string.Join("\n\n", summary);
         if (!renderOnly && MessageBox.Show(this, preflight, Title + " — preflight", MessageBoxButton.OKCancel, MessageBoxImage.Information) != MessageBoxResult.OK)
             return;

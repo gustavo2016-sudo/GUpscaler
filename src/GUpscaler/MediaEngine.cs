@@ -39,9 +39,15 @@ public static class MediaProcess
     }
 }
 
-public record Capabilities(string Version, HashSet<string> Filters, Dictionary<string, string?> Encoders, Dictionary<string, string> EncoderHelp, string? ShaderError, string BuildConfiguration = "", string ProbeVersion = "")
+public record Capabilities(string Version, HashSet<string> Filters, Dictionary<string, string?> Encoders, Dictionary<string, string> EncoderHelp, string? ShaderError, string BuildConfiguration = "", string ProbeVersion = "", string VulkanDevice = "0", Dictionary<string, string?>? Configurations = null, Dictionary<string, string?>? FilterTests = null)
 {
     public bool Usable(string encoder) => Encoders.TryGetValue(encoder, out var error) && error is null;
+    public static string Key(JobOptions o) => o.Encoder + "/" + o.Preset + "/" + o.Mode;
+    public bool Supports(JobOptions o) => Usable(o.Encoder) && (Configurations is null || Configurations.TryGetValue(Key(o), out var error) && error is null);
+    public IEnumerable<string> Codecs(Backend backend) => new[] { "h264", "hevc" }.Where(codec => JobPlanner.Presets(backend).Any(preset => JobPlanner.Modes(backend).Any(mode => Supports(JobOptions.For(backend) with { Codec = codec, Preset = preset, Mode = mode }))));
+    public IEnumerable<string> Presets(JobOptions o) => JobPlanner.Presets(o.Backend).Where(preset => JobPlanner.Modes(o.Backend).Any(mode => Supports(o with { Preset = preset, Mode = mode })));
+    public IEnumerable<string> Modes(JobOptions o) => JobPlanner.Modes(o.Backend).Where(mode => Supports(o with { Mode = mode }));
+    public IEnumerable<string> AvailableFilters() => JobPlanner.Filters.Where(filter => filter switch { "FSRCNNX" => ShaderError is null, "HQX" => Filters.Contains("hqx"), _ => Filters.Contains("scale") }).Where(filter => FilterTests is null || FilterTests.TryGetValue(filter, out var error) && error is null);
 }
 public record EncodeProgress(double Percent, double Seconds, string Fps, string Speed, string Size, string Stage);
 
@@ -50,6 +56,7 @@ public sealed class MediaEngine(string ffmpeg, string ffprobe, string? baseDirec
     public string Ffmpeg { get; } = ffmpeg;
     public string Ffprobe { get; } = ffprobe;
     public string BaseDirectory { get; } = baseDirectory ?? AppContext.BaseDirectory;
+    public static IReadOnlyList<string> VulkanDevices(string log) => Regex.Matches(log, @"(?m)\[Vulkan[^\]]*\]\s+(\d+):\s").Select(m => m.Groups[1].Value).Distinct().Where(s => int.TryParse(s, out var n) && n is >= 0 and <= 63).ToArray();
     public async Task<MediaInfo> Probe(string path, CancellationToken token)
     {
         var file = new FileInfo(path);
@@ -67,7 +74,7 @@ public sealed class MediaEngine(string ffmpeg, string ffprobe, string? baseDirec
             throw new InvalidOperationException("Probing failed: " + result.Error);
         return MediaInfo.Parse(file.FullName, result.Output);
     }
-    public async Task<Capabilities> Detect(CancellationToken token)
+    public async Task<Capabilities> Detect(CancellationToken token, IProgress<string>? progress = null)
     {
         async Task<ProcessResult> Run(string[] args, int seconds = 15)
         {
@@ -106,27 +113,88 @@ public sealed class MediaEngine(string ffmpeg, string ffprobe, string? baseDirec
             catch (OperationCanceledException) when (!token.IsCancellationRequested) { encoders[encoder] = "Encoder initialization timed out."; }
             catch (Exception e) when (e is not OperationCanceledException) { encoders[encoder] = e.Message; }
         }
+        var configurations = new Dictionary<string, string?>();
+        foreach (var backend in Enum.GetValues<Backend>())
+            foreach (var codec in new[] { "h264", "hevc" })
+            {
+                var defaults = JobOptions.For(backend) with { Codec = codec };
+                if (!encoders.TryGetValue(defaults.Encoder, out var error) || error is not null) continue;
+                foreach (var preset in JobPlanner.Presets(backend))
+                    foreach (var mode in JobPlanner.Modes(backend))
+                    {
+                        var options = defaults with { Preset = preset, Mode = mode };
+                        progress?.Report("Testing " + Capabilities.Key(options));
+                        try
+                        {
+                            var args = new List<string> { "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "color=size=256x256:rate=60,format=yuv420p", "-frames:v", "2", "-c:v", options.Encoder };
+                            args.AddRange(JobPlanner.EncoderArguments(options));
+                            args.AddRange(["-f", "null", "-"]);
+                            var result = await Run(args.ToArray());
+                            configurations[Capabilities.Key(options)] = result.ExitCode == 0 ? null : result.Error.Trim();
+                        }
+                        catch (OperationCanceledException) when (!token.IsCancellationRequested) { configurations[Capabilities.Key(options)] = "Configuration probe timed out."; }
+                    }
+            }
+        var filterTests = new Dictionary<string, string?>();
+        foreach (var filter in JobPlanner.Filters.Where(f => f != "FSRCNNX"))
+        {
+            var name = filter == "HQX" ? "hqx" : "scale";
+            if (!filters.Contains(name)) { filterTests[filter] = name + " is missing."; continue; }
+            try
+            {
+                var result = await Run(["-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "color=size=256x256:rate=60,format=yuv420p", "-vf", filter == "HQX" ? "hqx=n=2" : "scale=512:512:flags=" + (filter == "Point" ? "neighbor" : "lanczos"), "-frames:v", "1", "-f", "null", "-"]);
+                filterTests[filter] = result.ExitCode == 0 ? null : result.Error.Trim();
+            }
+            catch (OperationCanceledException) when (!token.IsCancellationRequested) { filterTests[filter] = "Filter probe timed out."; }
+        }
         string? shaderError = null;
+        var vulkanDevice = "0";
         if (!filters.Contains("libplacebo"))
             shaderError = "libplacebo is not included in this FFmpeg build.";
         else if (!File.Exists(Path.Combine(BaseDirectory, "Shaders", "FSRCNNX.glsl")))
             shaderError = "Shaders/FSRCNNX.glsl is missing.";
-        else if (!encoders.TryGetValue("libx264", out var cpuError) || cpuError is not null)
-            shaderError = "A working libx264 encoder is needed for the FSRCNNX diagnostic.";
         else
             try
             {
-                var result = await Run(["-hide_banner", "-loglevel", "error", "-init_hw_device", "vulkan=vk:0", "-filter_hw_device", "vk", "-f", "lavfi", "-i", "color=size=64x64:rate=1,format=yuv420p", "-vf", "hwupload,libplacebo=w=128:h=128:custom_shader_path=Shaders/FSRCNNX.glsl,hwdownload,format=yuv420p", "-frames:v", "1", "-c:v", "libx264", "-f", "null", "-"], 30);
-                if (result.ExitCode != 0)
-                    shaderError = result.Error.Trim();
+                var listing = await Run(["-hide_banner", "-loglevel", "verbose", "-init_hw_device", "vulkan=vk", "-f", "lavfi", "-i", "color=size=256x256:rate=60", "-frames:v", "1", "-f", "null", "-"]);
+                var devices = VulkanDevices(listing.Error);
+                if (devices.Count == 0) devices = ["0"];
+                var failures = new List<string>();
+                foreach (var device in devices)
+                {
+                    progress?.Report("Testing FSRCNNX · Vulkan device " + device);
+                    try
+                    {
+                        var result = await Run(["-hide_banner", "-loglevel", "error", "-init_hw_device", "vulkan=vk:" + device, "-filter_hw_device", "vk", "-f", "lavfi", "-i", "color=size=256x256:rate=60,format=yuv420p", "-vf", "hwupload,libplacebo=w=512:h=512:custom_shader_path=Shaders/FSRCNNX.glsl,hwdownload,format=yuv420p", "-frames:v", "1", "-f", "null", "-"], 60);
+                        if (result.ExitCode == 0) { vulkanDevice = device; break; }
+                        failures.Add("Device " + device + ": " + result.Error.Trim());
+                    }
+                    catch (OperationCanceledException) when (!token.IsCancellationRequested) { failures.Add("Device " + device + ": shader initialization timed out."); }
+                    if (device == devices[^1]) shaderError = string.Join("\n", failures);
+                }
             }
             catch (OperationCanceledException) when (!token.IsCancellationRequested) { shaderError = "Vulkan/shader initialization timed out."; }
             catch (Exception e) when (e is not OperationCanceledException) { shaderError = e.Message; }
-        return new(version.Output.Split('\n')[0].Trim(), filters, encoders, help, shaderError, version.Output, probeVersion.Output.Split('\n')[0].Trim());
+        filterTests["FSRCNNX"] = shaderError;
+        return new(version.Output.Split('\n')[0].Trim(), filters, encoders, help, shaderError, version.Output, probeVersion.Output.Split('\n')[0].Trim(), vulkanDevice, configurations, filterTests);
+    }
+    public async Task VerifyPlan(JobPlan plan, CancellationToken token)
+    {
+        using var timeout = CancellationTokenSource.CreateLinkedTokenSource(token);
+        timeout.CancelAfter(TimeSpan.FromSeconds(60));
+        var args = plan.Arguments.Take(plan.Arguments.Count - 3).ToList();
+        args.AddRange(["-frames:v:0", "1", "-an", "-sn", "-dn", "-f", "null", "-"]);
+        try
+        {
+            var result = await MediaProcess.Run(Ffmpeg, args, timeout.Token, workingDirectory: BaseDirectory);
+            if (result.ExitCode != 0) throw new InvalidOperationException("The selected options failed the one-frame preflight.\n" + result.Error);
+        }
+        catch (OperationCanceledException) when (!token.IsCancellationRequested) { throw new TimeoutException("The one-frame compatibility check timed out."); }
     }
     public async Task Encode(MediaInfo source, JobOptions options, string destination, bool replaceExisting, Capabilities capabilities, IProgress<EncodeProgress>? progress, Action<string>? log, CancellationToken token)
     {
         JobPlanner.Validate(options);
+        if (!capabilities.Supports(options)) throw new InvalidOperationException("Encoder configuration was not supported by the functional diagnostic: " + Capabilities.Key(options));
         if (!capabilities.Usable(options.Encoder))
             throw new InvalidOperationException(options.Encoder + " is unavailable: " + capabilities.Encoders.GetValueOrDefault(options.Encoder));
         if (options.Height != 0 && options.Filter == "FSRCNNX" && capabilities.ShaderError is not null)
@@ -153,7 +221,7 @@ public sealed class MediaEngine(string ffmpeg, string ffprobe, string? baseDirec
         var validated = false;
         try
         {
-            var plan = JobPlanner.Build(source, options, partial);
+            var plan = JobPlanner.Build(source, options, partial, capabilities.VulkanDevice);
             log?.Invoke("Arguments: " + string.Join(' ', plan.Arguments.Select(a => '"' + a.Replace("\"", "\\\"") + '"')));
             var fps = "—";
             var speed = "—";

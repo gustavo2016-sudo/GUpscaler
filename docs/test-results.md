@@ -1,6 +1,14 @@
-# GUpscaler 0.2.0 — validation on 2026-12-13
+# GUpscaler 0.2.1 — validation on 2026-12-14
 
 Status: an installable, self-contained WPF Windows app is available. This is not a claim of complete release qualification.
+
+## 0.2.1 regression checks
+
+- The assertion suite covers the runtime compatibility matrix, AMF HEVC argument planning, filter constraints (including anamorphic input) and multiple Vulkan adapter parsing, in addition to the existing real encode tests.
+- Every encoder preset/rate-control pair and scaling filter now has a functional probe. The selectors use these results. An actual one-frame preflight reads each queued source and checks the selected settings without publishing an output file.
+- Native WPF regression: process a two-video queue, re-add a completed input, process it again with a unique output, then add and process another video without closing the app. All completed outputs were preserved; the app returned to idle.
+- The user's RX 9070 XT and NVIDIA tests are useful field reports. The RX diagnostic text was not provided, so the particular FSRCNNX failure has not been reproduced locally. Retest 0.2.1 on that PC before claiming the driver-specific failure is resolved.
+- UI redesigns are separate interactive proposals; none was applied to the native layout before user approval.
 
 ## Installer and updates
 

@@ -1,4 +1,4 @@
-GUpscaler 0.2.0 â€” Windows x64 installer
+GUpscaler 0.2.1 — Windows x64 installer
 
 INSTALL / RUN
 Download GUpscaler-Setup.exe from:
@@ -62,6 +62,9 @@ NVENC: H.264/HEVC; P1-P7 when supported; VBR/CQ, CBR and constant QP.
 AMF: H.264/HEVC; quality/balanced/speed; VBR, CBR and I/P/B quantizers.
 CPU: libx264/libx265; CRF or bitrate, with encoder presets.
 QSV: H.264/HEVC where detected; global quality or bitrate modes.
+Codecs, filters and preset/rate-control pairs are shown only after functional
+probes pass on this PC. A one-frame check validates each actual queued input
+before processing. See docs/compatibility.md in the source repository.
 These modes have different meanings. P7/VBR 250 Mbps/CQ18 is the requested
 starting NVENC preset, not a guaranteed output bitrate or universal best setting.
 

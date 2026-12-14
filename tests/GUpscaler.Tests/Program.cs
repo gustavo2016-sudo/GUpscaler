@@ -20,6 +20,7 @@ if (args is ["--export-presets", var exportFolder])
 try
 {
     if (args is ["--verify-published-update"]) { await ReleaseChecks.Run(); return; }
+    CompatibilityChecks.Run();
     await UpdateChecks.Run();
     if (args is ["--updates-only"]) return;
     Check(Math.Abs(FrameRate.Parse("60000/1001") - 59.94005994) < .000001, "rational FPS");
@@ -45,6 +46,7 @@ try
     var plan = JobPlanner.Build(media, options, "output.mp4");
     Check(plan.Width == 1280 && plan.Height == 720, "aspect ratio and output dimensions");
     Check(plan.Arguments.Contains("libx264") && plan.Arguments.Contains("copy"), "CPU encoding and audio copy");
+    Check(!JobPlanner.Build(media, JobOptions.For(Backend.Amd) with { Codec = "hevc" }, "amd.mkv").Arguments.Contains("-qp_b"), "AMF HEVC omits unsupported B-frame QP");
     Check(plan.Arguments.Any(a => a.Contains("fps=60")) && !plan.Arguments.Any(a => a.Contains("minterpolate")), "FPS conversion without interpolation");
     var withSubtitle = media with
     {
@@ -91,6 +93,10 @@ try
     var sourceHash = SHA256.HashData(await File.ReadAllBytesAsync(input));
     var caps = await engine.Detect(CancellationToken.None);
     Check(caps.Usable("libx264") && caps.Filters.Contains("scale"), "functional CPU/filter detection");
+    Check(caps.Configurations is { Count: > 0 } && caps.FilterTests is { Count: 4 }, "functional diagnostics record encoder combinations and every scaling filter");
+    var preflightTarget = Path.Combine(directory, "preflight-only.mp4");
+    await engine.VerifyPlan(JobPlanner.Build(source, JobOptions.For(Backend.Cpu) with { Height = 180, Preset = "ultrafast" }, preflightTarget, caps.VulkanDevice), CancellationToken.None);
+    Check(!File.Exists(preflightTarget), "one-frame preflight checks the actual input without publishing a file");
     Console.WriteLine("CAPABILITIES: " + string.Join(", ", caps.Encoders.Select(p => p.Key + "=" + (p.Value is null ? "OK" : "unavailable"))));
     Console.WriteLine("FSRCNNX: " + (caps.ShaderError ?? "OK"));
     Check(!caps.Encoders.Values.Any(error => error?.Contains("Frame dimensions are less than the minimum") == true), "encoder probes respect hardware minimum frame dimensions");
